@@ -102,7 +102,9 @@ func (g OAuthGrant) record(tx *gorm.DB, action, group string) error {
 
 func oauthRandom() string {
 	var b [32]byte
-	rand.Read(b[:])
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(err)
+	}
 	return base64.RawURLEncoding.EncodeToString(b[:])
 }
 

@@ -134,13 +134,24 @@ func OAuthClients(c contract.Context) {
 		oauthFail(c, 400, "invalid_request")
 		return
 	}
+	var callbacks []string
 	for _, raw := range strings.Split(in.Callbacks, "\n") {
+		raw = strings.TrimSpace(strings.TrimSuffix(raw, "\r"))
+		if raw == "" {
+			continue
+		}
 		u, err := url.Parse(raw)
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, "#?*\\ \r\t") {
 			oauthFail(c, 400, "invalid_redirect_uri")
 			return
 		}
+		callbacks = append(callbacks, raw)
 	}
+	if len(callbacks) == 0 {
+		oauthFail(c, 400, "invalid_redirect_uri")
+		return
+	}
+	in.Callbacks = strings.Join(callbacks, "\n")
 	if c.Method() == "POST" {
 		secret := oauthRandom()
 		in.ID, in.Version, in.SecretHash = oauthHash(oauthRandom()), 1, oauthDigest("client", secret)

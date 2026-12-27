@@ -164,15 +164,11 @@ jobs:
       - name: Test
         run: bun test
 
-  oauth-database:
-    name: OAuth grant isolation on ${{ matrix.dialect }}
+  oauth-database-mysql:
+    name: OAuth grant isolation on mysql
     if: github.event.action != 'closed' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        dialect: [mysql, postgres]
     services:
       mysql:
         image: mysql:8.0
@@ -184,6 +180,25 @@ jobs:
         options: >-
           --health-cmd="mysqladmin ping -plocal_test"
           --health-interval=5s --health-timeout=5s --health-retries=24
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+      - name: Verify concurrent issuance and shared accounting
+        working-directory: apps/api
+        env:
+          OAUTH_TEST_DIALECT: mysql
+          OAUTH_TEST_DSN: root:local_test@tcp(127.0.0.1:3306)/oauth_test?parseTime=true&charset=utf8mb4
+        run: GOWORK=off go test -race -tags with_gvisor,with_wireguard,with_utls ./internal/identity -run '^TestOAuth2SharedQuotaAndIsolation$' -count=1
+
+  oauth-database-postgres:
+    name: OAuth grant isolation on postgres
+    if: github.event.action != 'closed' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
       postgres:
         image: postgres:16
         env:
@@ -202,11 +217,6 @@ jobs:
       - name: Verify concurrent issuance and shared accounting
         working-directory: apps/api
         env:
-          OAUTH_TEST_DIALECT: ${{ matrix.dialect }}
-        run: |
-          if [ "$OAUTH_TEST_DIALECT" = mysql ]; then
-            export OAUTH_TEST_DSN='root:local_test@tcp(127.0.0.1:3306)/oauth_test?parseTime=true&charset=utf8mb4'
-          else
-            export OAUTH_TEST_DSN='postgres://postgres:local_test@127.0.0.1:5432/oauth_test?sslmode=disable'
-          fi
-          GOWORK=off go test -race -tags with_gvisor,with_wireguard,with_utls ./internal/identity -run '^TestOAuth2SharedQuotaAndIsolation$' -count=1
+          OAUTH_TEST_DIALECT: postgres
+          OAUTH_TEST_DSN: postgres://postgres:local_test@127.0.0.1:5432/oauth_test?sslmode=disable
+        run: GOWORK=off go test -race -tags with_gvisor,with_wireguard,with_utls ./internal/identity -run '^TestOAuth2SharedQuotaAndIsolation$' -count=1

@@ -90,7 +90,7 @@ async function serve(req, res) {
   const profile = await request(metadata.userinfo_endpoint, { headers: { Authorization: 'Bearer ' + token.access_token } })
   if (profile.sub !== sub) throw Error()
   const results = []
-  if (groups.length && token.scope.split(' ').includes('keys:issue')) {
+  if (groups.length && (token.scope ?? '').split(' ').filter(Boolean).includes('keys:issue')) {
     const batch = await request(issuer + '/api/oauth2/group-keys', {
       method: 'POST', headers: { Authorization: basic, 'Content-Type': 'application/json' },
       body: JSON.stringify({ access_token: token.access_token, groups }),
