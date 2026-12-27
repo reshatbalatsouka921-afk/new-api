@@ -218,8 +218,8 @@ func TestOAuth2SharedQuotaAndIsolation(t *testing.T) {
 	view, err := g.view(dbx.DB)
 	require.NoError(t, err)
 	assert.NotContains(t, view, "key")
-	assert.Equal(t, float64(70), view["remain_quota_display"])
-	assert.Equal(t, float64(30), view["used_quota_display"])
+	assert.Equal(t, float64(70)/common.QuotaPerUnit, view["remain_quota_display"])
+	assert.Equal(t, float64(30)/common.QuotaPerUnit, view["used_quota_display"])
 	require.NoError(t, dbx.DB.Transaction(func(tx *gorm.DB) error {
 		if err := g.advance(tx); err != nil {
 			return err
@@ -272,7 +272,7 @@ func TestOAuth2ConcurrentReserve(t *testing.T) {
 
 func TestOAuth2PolicyDoesNotResetConsumption(t *testing.T) {
 	setupIdentityTestDB(t)
-	u := User{Username: "policy-owner"}
+	u := User{Username: "policy-owner", AffCode: "policy-owner"}
 	require.NoError(t, dbx.DB.Create(&u).Error)
 	token := Token{Kind: OAuthParent, UserId: u.Id, Key: oauthPrefix+oauthRandom(), RemainQuota: 100, QuotaVersion: 1, Status: common.TokenStatusEnabled, ExpiredTime: -1}
 	require.NoError(t, dbx.DB.Create(&token).Error)
@@ -295,7 +295,7 @@ func TestOAuth2PolicyDoesNotResetConsumption(t *testing.T) {
 		return res.StatusCode
 	}
 	t.Setenv("OAUTH2_ISSUER", "https://issuer.example")
-	other := User{Username: "another-owner"}
+	other := User{Username: "another-owner", AffCode: "another-owner"}
 	require.NoError(t, dbx.DB.Create(&other).Error)
 	assert.Equal(t, 404, patch(other.Id, 1, common.H{"enabled": false}))
 	assert.Equal(t, 200, patch(u.Id, 1, common.H{"groups": []string{}, "models": []string{"a"}, "model_limits_enabled": true}))
